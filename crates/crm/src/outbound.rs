@@ -4,6 +4,9 @@ pub mod apollo_resolver;
 /// Postgres implementation of the companies repository
 #[cfg(feature = "outbound")]
 pub mod companies_repo;
+/// Firecrawl-backed implementation of the company metadata resolver
+#[cfg(feature = "outbound")]
+pub mod firecrawl_resolver;
 /// Resolver stub for binaries that don't populate the CRM
 #[cfg(feature = "outbound")]
 pub mod no_op_resolver;

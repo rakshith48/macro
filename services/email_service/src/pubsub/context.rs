@@ -14,6 +14,7 @@ use crm::domain::model::DomainMetadata;
 use crm::domain::service::CrmServiceImpl;
 use crm::outbound::apollo_resolver::ApolloCompanyMetadataResolver;
 use crm::outbound::companies_repo::CompaniesRepositoryImpl;
+use crm::outbound::firecrawl_resolver::FirecrawlCompanyMetadataResolver;
 use crm::outbound::unfurl_resolver::UnfurlCompanyMetadataResolver;
 use document_storage_service_client::DocumentStorageServiceClient;
 use macro_event_broker::{KafkaEventPublisher, MacroEventBrokerService};
@@ -95,14 +96,17 @@ type UnfurlResolver = UnfurlCompanyMetadataResolver<
 >;
 
 /// CRM company-metadata resolver, chosen at startup from the
-/// `USE_APOLLO_CRM_ENRICHMENT` flag: Apollo.io when enabled, the
-/// unfurl-backed resolver otherwise. A single concrete type so it slots
+/// `USE_APOLLO_CRM_ENRICHMENT` and `USE_FIRECRAWL_CRM_ENRICHMENT` flags:
+/// Apollo.io when enabled, else Firecrawl when enabled, the unfurl-backed
+/// resolver otherwise. A single concrete type so it slots
 /// into [`CrmServiceType`] — `CompanyMetadataResolver` is RPITIT and thus
 /// not dyn-compatible, so we dispatch via an enum rather than `dyn`.
 #[derive(Clone)]
 pub enum CrmMetadataResolver {
     /// Apollo.io organization enrichment.
     Apollo(ApolloCompanyMetadataResolver),
+    /// Firecrawl-scraped homepage metadata.
+    Firecrawl(FirecrawlCompanyMetadataResolver),
     /// Unfurl-backed homepage metadata.
     Unfurl(UnfurlResolver),
 }
@@ -111,6 +115,7 @@ impl CompanyMetadataResolver for CrmMetadataResolver {
     async fn resolve(&self, domain: &str) -> DomainMetadata {
         match self {
             CrmMetadataResolver::Apollo(r) => r.resolve(domain).await,
+            CrmMetadataResolver::Firecrawl(r) => r.resolve(domain).await,
             CrmMetadataResolver::Unfurl(r) => r.resolve(domain).await,
         }
     }

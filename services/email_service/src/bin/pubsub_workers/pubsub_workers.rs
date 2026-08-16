@@ -327,9 +327,10 @@ async fn main() -> anyhow::Result<()> {
 
     // The CRM crate's company-metadata resolver is consulted by
     // `crm_service.populate_contact` only on `crm_domain_directory` misses.
-    // `USE_APOLLO_CRM_ENRICHMENT` selects Apollo.io vs. the unfurl-backed
-    // resolver; we also fall back to unfurl when the Apollo key can't be
-    // loaded. The resolver is cheap to clone.
+    // `USE_APOLLO_CRM_ENRICHMENT` selects Apollo.io, else
+    // `USE_FIRECRAWL_CRM_ENRICHMENT` selects Firecrawl, vs. the unfurl-backed
+    // resolver; we also fall back to unfurl when the selected resolver's key
+    // can't be loaded. The resolver is cheap to clone.
     let build_unfurl = || -> anyhow::Result<CrmMetadataResolver> {
         // Wrap the SSRF-safe reqwest fetcher in an `UnfurlServiceImpl`,
         // then the `UnfurlCompanyMetadataResolver`.
@@ -355,6 +356,22 @@ async fn main() -> anyhow::Result<()> {
                     config.apollo_api_key.as_ref().to_string(),
                 ),
             )
+        }
+    } else if config.use_firecrawl_crm_enrichment {
+        // Same shape as Apollo: an unset key falls back to unfurl rather
+        // than running Firecrawl with an empty key.
+        match &config.firecrawl_api_key.0 {
+            Some(key) if !key.as_ref().is_empty() => CrmMetadataResolver::Firecrawl(
+                crm::outbound::firecrawl_resolver::FirecrawlCompanyMetadataResolver::new(
+                    key.as_ref().to_string(),
+                ),
+            ),
+            _ => {
+                tracing::warn!(
+                    "firecrawl api key unavailable; falling back to unfurl CRM enrichment"
+                );
+                build_unfurl()?
+            }
         }
     } else {
         build_unfurl()?
